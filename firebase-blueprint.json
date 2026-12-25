@@ -1,0 +1,135 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile for syncing personal cross-disciplinary learning cards.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "KnowledgeCard": {
+      "title": "KnowledgeCard",
+      "description": "A cross-disciplinary concept card with visual schematic steps, analogies, historical milestones, and personal study notes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "englishName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "discipline": {
+          "type": "string",
+          "enum": ["biology", "chemistry", "sociology", "history", "systems"]
+        },
+        "motif": {
+          "type": "string",
+          "enum": ["aggregation", "evolution", "equilibrium", "diffusion"]
+        },
+        "coreIntuition": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "visualSummary": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "diagramSteps": {
+          "type": "array",
+          "description": "Ordered visual schematic stages (max 8 items)"
+        },
+        "bridgeTerms": {
+          "type": "array",
+          "description": "Cross-disciplinary bridge mappings encoded as 'discipline::title::explanation' (max 6 items)"
+        },
+        "historyMilestones": {
+          "type": "array",
+          "description": "Historical milestones encoded as 'era::event' (max 6 items)"
+        },
+        "personalNote": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "mastery": {
+          "type": "string",
+          "enum": ["learning", "mastered", "review"]
+        },
+        "isCustom": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "englishName",
+        "discipline",
+        "motif",
+        "coreIntuition",
+        "visualSummary",
+        "diagramSteps",
+        "bridgeTerms",
+        "historyMilestones",
+        "personalNote",
+        "mastery",
+        "isCustom",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile root document required before storing personal knowledge cards."
+    },
+    "/users/{userId}/cards/{cardId}": {
+      "schema": { "$ref": "#/entities/KnowledgeCard" },
+      "description": "User's personal cross-disciplinary knowledge cards, notes, and mastery states."
+    }
+  }
+}

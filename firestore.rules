@@ -1,0 +1,154 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default deny all reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidStringList(list, maxLen) {
+      return list is list
+        && list.size() <= maxLen
+        && (list.size() == 0 || (list[0] is string && list[0].size() <= 300));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKnowledgeCard(data, userId, cardId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'englishName', 'discipline', 'motif',
+          'coreIntuition', 'visualSummary', 'diagramSteps', 'bridgeTerms',
+          'historyMilestones', 'personalNote', 'mastery', 'isCustom',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'englishName', 'discipline', 'motif',
+          'coreIntuition', 'visualSummary', 'diagramSteps', 'bridgeTerms',
+          'historyMilestones', 'personalNote', 'mastery', 'isCustom',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id.size() <= 80
+        && data.id == cardId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.englishName is string && data.englishName.size() <= 100
+        && data.discipline in ['biology', 'chemistry', 'sociology', 'history', 'systems']
+        && data.motif in ['aggregation', 'evolution', 'equilibrium', 'diffusion']
+        && data.coreIntuition is string && data.coreIntuition.size() >= 1 && data.coreIntuition.size() <= 600
+        && data.visualSummary is string && data.visualSummary.size() <= 400
+        && isValidStringList(data.diagramSteps, 8)
+        && isValidStringList(data.bridgeTerms, 6)
+        && isValidStringList(data.historyMilestones, 6)
+        && data.personalNote is string && data.personalNote.size() <= 1500
+        && data.mastery in ['learning', 'mastered', 'review']
+        && data.isCustom is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // --- Subcollection: /users/{userId}/cards/{cardId} ---
+      match /cards/{cardId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cardId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cardId)
+          && isValidKnowledgeCard(incoming(), userId, cardId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cardId)
+          && isValidKnowledgeCard(incoming(), userId, cardId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().isCustom == existing().isCustom
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Update personal study note & mastery status
+            incoming().diff(existing()).affectedKeys().hasOnly(['personalNote', 'mastery', 'updatedAt']) ||
+            // Action: Edit concept card content
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'englishName', 'discipline', 'motif', 'coreIntuition',
+              'visualSummary', 'diagramSteps', 'bridgeTerms', 'historyMilestones',
+              'personalNote', 'mastery', 'updatedAt'
+            ])
+          )
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cardId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

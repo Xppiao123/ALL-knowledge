@@ -1,0 +1,6 @@
+{
+  "name": "万象图谱 · 跨学科视觉学习工作台",
+  "description": "打通生物进化、化学化合物、社会聚散与历史脉络的跨学科概念图谱、交互式动态模型与个人知识卡片盒。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
